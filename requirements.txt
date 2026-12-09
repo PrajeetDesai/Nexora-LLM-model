@@ -1,0 +1,11 @@
+# PyTorch is not listed here: setup_env.ps1 installs it separately, because the right
+# build (CPU, or the CUDA version that matches the GPU) depends on the machine.
+transformers
+datasets
+tokenizers
+numpy
+matplotlib
+tqdm
+# Type information for VS Code's Pylance (pyrightconfig.json turns on strict checking); not needed to run.
+pyarrow-stubs
+types-tqdm

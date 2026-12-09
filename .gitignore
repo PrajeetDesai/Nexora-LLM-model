@@ -1,0 +1,20 @@
+# Python environment and caches (setup_env.ps1 recreates .venv)
+.venv/
+__pycache__/
+*.py[cod]
+
+# Wikipedia data, about 750 MB (download_data.py and prepare_data.py recreate it)
+data/
+
+# Model checkpoints: too large for GitHub, which refuses files over 100 MB.
+# import_gpt2.py and train.py recreate them; the training history and loss curve are kept.
+*.pt
+*.tmp
+
+# Editor and OS files
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+desktop.ini
+.DS_Store
