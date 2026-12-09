@@ -1,15 +1,18 @@
-# GPT from Scratch: a 124M-parameter language model in PyTorch
+# Nexora LLM: a GPT language model built from scratch in PyTorch
 
-A GPT-2-style language model written from the ground up in PyTorch, with everything around it:
-downloading Wikipedia, GPT-2 tokenization, a training loop, text generation, and a desktop app
-for trying the model and seeing how it chooses each word.
+Nexora LLM is a GPT-2-style language model written from the ground up in PyTorch, with everything around
+it: downloading Wikipedia, GPT-2 tokenization, a training loop, text generation, and a desktop app for
+trying the model and seeing how it chooses each word.
+
+You type the start of a sentence, and the model continues it one word piece at a time, like the models
+behind modern AI chatbots, but small enough to run on an ordinary computer.
 
 ![The GPT Playground desktop app](docs/playground.png)
 
 *The desktop app, with OpenAI's GPT-2 weights loaded into this project's model. Each colored block is one
 token. The table on the right lists the tokens the model considered for the selected word ("altitude").*
 
-## What's inside
+## Features
 
 - **Model** ([scripts/model.py](scripts/model.py)): a decoder-only transformer with GPT-2 small's layout:
   12 layers, 12 attention heads, hidden size 768, a 1,024-token context and 124M parameters. It has
@@ -27,6 +30,80 @@ token. The table on the right lists the tokens the model considered for the sele
   during a generation, and clicking any generated word shows the model's top candidates for it.
 - **GPT-2 import** ([import_gpt2.py](scripts/import_gpt2.py)): loads OpenAI's released GPT-2 small weights
   into this project's model, which checks that the model code is correct (see [Results](#results)).
+
+## Technologies used
+
+| Technology | Used for |
+|---|---|
+| **Python 3.12** | All of the project's code |
+| **PyTorch** | The model, training (AdamW, mixed precision, gradient checkpointing) and fast attention (`scaled_dot_product_attention`) |
+| **Hugging Face Tokenizers** | GPT-2's byte-level BPE tokenizer, which turns text into token ids and back |
+| **Hugging Face Hub** and **safetensors** | Downloading the Wikipedia dataset and OpenAI's GPT-2 weights |
+| **PyArrow** | Reading the Wikipedia articles from Parquet files |
+| **NumPy** | Storing the tokens in compact files that are read from disk without loading them into memory |
+| **Matplotlib** | Drawing the training and validation loss curves |
+| **tqdm** | Progress bars for data preparation and training |
+| **Tkinter** | The desktop app |
+| **PowerShell** and a **batch file** | One-step setup and the app launcher on Windows |
+| **Pyright** | Strict static type checking of the code |
+
+## How it works
+
+### 1. Preparing the data
+
+The Wikipedia articles are split into **tokens** with GPT-2's tokenizer. A token is a common word or a piece
+of a word, such as ` Einstein` or `ology`, and each one has an id from 0 to 50,256. A special
+`<|endoftext|>` token marks the end of each article. 80% of the articles go to the training set and 20% to
+the validation set, which the model never trains on and which measures how well it handles new text. The
+token ids are saved as two compact files, `train.bin` and `val.bin`.
+
+### 2. The model
+
+```
+token ids
+   │
+   ▼
+token embedding + position embedding        each token becomes a list of 768 numbers
+   │
+   ▼
+12 × transformer block
+   ├─ LayerNorm → self-attention (12 heads)      each token gathers information from the tokens before it
+   └─ LayerNorm → feed-forward network           each token's numbers are processed on their own (768 → 3,072 → 768)
+   │
+   ▼
+final LayerNorm → output layer              shares its weights with the token embedding
+   │
+   ▼
+50,257 scores: one for every possible next token
+```
+
+Attention is **causal**: each position can look only at the tokens before it, never at the ones after, so
+the model cannot see the answer it is asked to predict.
+
+### 3. Training
+
+The model reads 1,024 tokens at a time and, at every position, predicts the token that comes next. The
+error (cross-entropy loss) shows how far its predictions are from the real next tokens, and the AdamW
+optimizer adjusts all 124M parameters a little to reduce it. Repeated over millions of examples, the model
+learns spelling, grammar and common facts. Every few hundred steps the loss is measured on the validation
+set, and the best model so far is saved as `best.pt`. Training stops early when it no longer improves.
+
+### 4. Generating text
+
+1. The prompt is turned into tokens, and the model scores every possible next token.
+2. The scores are adjusted by the settings, in this order: repetition penalty, temperature, top-k, then top-p.
+3. One token is drawn at random according to the adjusted probabilities and added to the text.
+4. Steps 1–3 repeat until the requested number of tokens is reached or the model emits `<|endoftext|>`.
+
+The model saves the attention keys and values of earlier tokens (a **KV cache**), so each new token needs
+only one position's work, not a pass over the whole text again. Once the text is longer than the
+model's context, the oldest tokens drop out of view.
+
+### 5. The desktop app
+
+The app runs the model in a background thread, so the window stays responsive while it loads a model or
+writes text. Each new token is passed to the window as soon as it is drawn, along with the model's top
+candidates for that position, which is what the table on the right shows when you click a word.
 
 ## Results
 
@@ -47,7 +124,9 @@ The small CPU-trained model learns the basics of English but does not yet write 
 
 ![Loss curve of the demo model](models/demo-tiny-cpu/loss_curve.png)
 
-## Requirements
+## Installation
+
+### Requirements
 
 - **Windows 10 or 11** for the one-step setup script and the app launcher. The Python code also runs on
   Linux and macOS; see [Linux and macOS](#linux-and-macos).
@@ -57,18 +136,18 @@ The small CPU-trained model learns the basics of English but does not yet write 
   GPT-2 weights about 1 GB (the download plus the converted copy). The training data needs about 1 GB more.
 - **An NVIDIA GPU is optional.** The app runs on a CPU. A GPU is needed only to train the full model.
 
-## Quick start: run the app (Windows)
+### Install steps (Windows)
 
 Model files are not stored in this repository, because GitHub refuses files over 100 MB. Step 3 creates one.
 
 **1. Get the code**
 
 ```powershell
-git clone https://github.com/prajeet-desai-ssm/Spray_dyer_AI.git
-cd Spray_dyer_AI
+git clone https://github.com/prajeet-desai-ssm/Nexora-LLM-model.git
+cd Nexora-LLM-model
 ```
 
-**2. Set up the Python environment** (once)
+**2. Install the dependencies** (once)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup_env.ps1
@@ -76,7 +155,9 @@ powershell -ExecutionPolicy Bypass -File .\setup_env.ps1
 
 This creates a `.venv` folder and installs PyTorch and the other packages. It installs PyTorch's CUDA build
 if it finds an NVIDIA GPU, and its CPU build otherwise. Add `-Torch cpu` to force the CPU build. At the end,
-it checks that every package imports and reports whether PyTorch can see a GPU.
+it checks that every package imports and reports whether PyTorch can see a GPU. The packages are listed in
+[requirements.txt](requirements.txt); PyTorch is installed separately because the right build depends on the
+computer.
 
 **3. Get a trained model** (once)
 
@@ -88,7 +169,9 @@ This downloads GPT-2 small (548 MB) from Hugging Face and saves it as `models\gp
 Wikipedia data has been prepared (see [Train your own model](#train-your-own-model)), it also measures the
 model's validation loss.
 
-**4. Start the app**
+## Running the application
+
+Start the desktop app:
 
 ```powershell
 .\LLM_Playground.bat
@@ -98,7 +181,7 @@ You can also double-click `LLM_Playground.bat` in File Explorer, or run
 `.venv\Scripts\python.exe scripts\gui.py`. The app loads the newest model in the `models` folder by itself.
 To open a different one, pick it from the Model list at the top and click **Load**, or use **Browse…**.
 
-## Using the app
+### Using the app
 
 1. **Type the start of a sentence** in the Prompt box, and the model continues it. This is a
    text-completion model, not a chatbot: `The river flows through` works much better than `What is a river?`.
@@ -120,7 +203,7 @@ To open a different one, pick it from the Model list at the top and click **Load
 above, James Clerk Maxwell did not discover gravitational waves. A 124M-parameter model learns how text
 reads, not reliable facts. On a 4-core CPU it writes about 8 tokens per second.
 
-## Generate from the command line
+### Generate from the command line
 
 ```powershell
 # One prompt
