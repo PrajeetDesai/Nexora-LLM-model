@@ -5,7 +5,7 @@ it: downloading Wikipedia, GPT-2 tokenization, a training loop, text generation,
 trying the model and seeing how it chooses each word.
 
 You type the start of a sentence, and the model continues it one word piece at a time, like the models
-behind modern AI chatbots, but small enough to run on an ordinary computer.
+behind modern AI chatbots, but small enough to run on an ordinary computer..
 
 ![The GPT Playground desktop app](docs/playground.png)
 
